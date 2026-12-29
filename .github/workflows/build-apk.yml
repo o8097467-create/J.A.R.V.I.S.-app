@@ -18,8 +18,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Android SDK sozlash
-        uses: android-actions/setup-android@v3
+      - name: Android SDK sozlash (SDK 34)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMGR="$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
+          yes | "$SDKMGR" --licenses || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
 
       - name: Gradle 8.7 sozlash
         uses: gradle/actions/setup-gradle@v4
