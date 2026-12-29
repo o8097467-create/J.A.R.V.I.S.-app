@@ -37,6 +37,6 @@ jobs:
       - name: Tayyor APK ni yuklashga chiqarish
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-v2-APK
+          name: JARVIS-v3-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

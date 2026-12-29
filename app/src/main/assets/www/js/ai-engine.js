@@ -362,6 +362,128 @@
     const raw = String(prompt || '').trim();
     const low = raw.toLowerCase();
 
+    // 0. v3.0 Autopilot Permissions & Status
+    if (/avtopilot.*(yoq|ruxsat|sozla|och)|accessibility/.test(low)) {
+      if (!hasNativeBridge()) return "🤖 Avtopilot faqat **J.A.R.V.I.S. APK v3.0** da ishlaydi.";
+      const enabled = typeof window.JarvisNative.isAutopilotEnabled === 'function' && window.JarvisNative.isAutopilotEnabled();
+      if (enabled) return "✅ **Avtopilot allaqachon FAOL!** Endi skrenshot, aylantirish, tugma bosish va matn yozish buyruqlarini berishingiz mumkin.";
+      window.JarvisNative.openAutopilotSettings();
+      return "⚙️ **Maxsus imkoniyatlar (Accessibility)** ochildi! Ro'yxatdan **«J.A.R.V.I.S.»** ni topib yoqing — shunda ekranni boshqarish faollashadi.";
+    }
+
+    // 0b. Global System Actions (Screenshot, Home, Back, Recents, Notifications, Quick Settings, Lock)
+    if (/skrenshot|screenshot|ekranni rasm/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "📸 Skrenshot faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('screenshot');
+      return res.startsWith('OK') ? "📸 **Skrenshot olindi!**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/bildirishnoma.*och|xabarlar panel/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('notifications');
+      return res.startsWith('OK') ? "🔔 **Bildirishnomalar paneli ochildi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/tezkor sozlama/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('quick_settings');
+      return res.startsWith('OK') ? "⚡ **Tezkor sozlamalar ochildi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/^(uyga qayt|home|bosh ekran)/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('home');
+      return res.startsWith('OK') ? "🏠 **Bosh ekranga qaytildi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/^(orqaga qayt|orqaga|back)/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('back');
+      return res.startsWith('OK') ? "↩️ **Orqaga qaytildi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/oxirgi ilova|recent/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('recents');
+      return res.startsWith('OK') ? "🗂 **Oxirgi ilovalar ochildi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/ekranni qulfla|telefonni qulfla|lock screen/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.globalAction) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.globalAction('lock');
+      return res.startsWith('OK') ? "🔒 **Ekran qulflandi.**" : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 0c. Swipe / Scroll
+    if (/pastga.*(aylantir|sur|tush)|scroll down/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.scrollScreen) return "Faqat APK v3.0 da ishlaydi.";
+      return window.JarvisNative.scrollScreen('down').startsWith('OK') ? "⬇️ **Pastga aylantirildi.**" : "⚠️ Avtopilot ruxsatini yoqing.";
+    }
+    if (/tepaga.*(aylantir|sur|chiq)|scroll up/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.scrollScreen) return "Faqat APK v3.0 da ishlaydi.";
+      return window.JarvisNative.scrollScreen('up').startsWith('OK') ? "⬆️ **Tepaga aylantirildi.**" : "⚠️ Avtopilot ruxsatini yoqing.";
+    }
+    if (/chapga.*sur|swipe left/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.scrollScreen) return "Faqat APK v3.0 da ishlaydi.";
+      return window.JarvisNative.scrollScreen('left').startsWith('OK') ? "⬅️ **Chapga surildi.**" : "⚠️ Avtopilot ruxsatini yoqing.";
+    }
+    if (/o'ngga.*sur|ongga.*sur|swipe right/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.scrollScreen) return "Faqat APK v3.0 da ishlaydi.";
+      return window.JarvisNative.scrollScreen('right').startsWith('OK') ? "➡️ **O'ngga surildi.**" : "⚠️ Avtopilot ruxsatini yoqing.";
+    }
+
+    // 0d. Click / Type / Read Screen
+    const clickMatch = raw.match(/(?:ekranda|tugma)?\s*['"«]([^'"»]+)['"»]\s*(?:ni|tugmasini)?\s*bos/i)
+      || raw.match(/^bos\s+(.+)/i);
+    if (clickMatch) {
+      if (!hasNativeBridge() || !window.JarvisNative.clickOnScreen) return "Faqat APK v3.0 da ishlaydi.";
+      const target = clickMatch[1].trim();
+      const res = window.JarvisNative.clickOnScreen(target);
+      return res.startsWith('OK') ? `👆 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    const typeMatch = raw.match(/^(?:ekranga yoz|yoz)[:\-]\s*(.+)/i);
+    if (typeMatch) {
+      if (!hasNativeBridge() || !window.JarvisNative.typeOnScreen) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.typeOnScreen(typeMatch[1].trim());
+      return res.startsWith('OK') ? `⌨️ **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/ekranni o'qi|ekranda nima bor|ekran matn/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.getScreenText) return "Faqat APK v3.0 da ishlaydi.";
+      const data = C.safeJsonParse(window.JarvisNative.getScreenText(), null);
+      if (!data || !data.ok) return `⚠️ ${data?.error || "Avtopilot ruxsatini yoqing."}`;
+      return `👁 **Ekran (${data.package || 'ilova'}):**\n` + (data.items || []).slice(0, 18).map((x) => `- ${x}`).join('\n');
+    }
+
+    // 0e. SMS, Video Camera, Clipboard & Social Profiles
+    const smsMatch = raw.match(/^(?:sms yubor|sms)[:\-]?\s*(\+?[0-9]+)\s*[:\-]\s*(.+)/i);
+    if (smsMatch) {
+      if (!hasNativeBridge() || !window.JarvisNative.sendSms) return "Faqat APK v3.0 da ishlaydi.";
+      const res = window.JarvisNative.sendSms(smsMatch[1], smsMatch[2]);
+      return res.startsWith('OK') ? `💬 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+    if (/video.*kamera|kamera.*video|syomka/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.openVideoCamera) return "Faqat APK v3.0 da ishlaydi.";
+      return window.JarvisNative.openVideoCamera().startsWith('OK') ? "🎥 **Video kamera ochildi.**" : "⚠️ Ochib bo'lmadi.";
+    }
+    const clipSet = raw.match(/^(?:buferga nusxala|nusxala)[:\-]\s*(.+)/i);
+    if (clipSet) {
+      if (hasNativeBridge() && window.JarvisNative.setClipboard) {
+        window.JarvisNative.setClipboard(clipSet[1].trim());
+        return "📋 **Android buferiga nusxalandi.**";
+      }
+      C.copyText(clipSet[1].trim());
+      return "📋 **Nusxalandi.**";
+    }
+    if (/buferni o'qi|buferda nima/.test(low)) {
+      if (!hasNativeBridge() || !window.JarvisNative.getClipboard) return "Faqat APK v3.0 da ishlaydi.";
+      const t = window.JarvisNative.getClipboard();
+      return t ? `📋 **Buferda:** ${t}` : "📋 Bufer bo'sh.";
+    }
+    const igProf = raw.match(/instagram.*@([a-zA-Z0-9._]+)/i);
+    if (igProf && hasNativeBridge() && window.JarvisNative.openSocialProfile) {
+      window.JarvisNative.openSocialProfile('instagram', igProf[1]);
+      return `📸 Instagram profil ochildi: **@${igProf[1]}**`;
+    }
+    const tgProf = raw.match(/telegram.*@([a-zA-Z0-9_]+)/i);
+    if (tgProf && hasNativeBridge() && window.JarvisNative.openSocialProfile) {
+      window.JarvisNative.openSocialProfile('telegram', tgProf[1]);
+      return `✈️ Telegram profil ochildi: **@${tgProf[1]}**`;
+    }
+
     // 1. Flashlight / Torch
     if (/fonar|chiroq|flashlight|torch/.test(low)) {
       const turnOff = /o'chir|ochir|yop|off/.test(low);

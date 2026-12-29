@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">J.A.R.V.I.S.</string>
+    <string name="accessibility_service_desc">J.A.R.V.I.S. v3.0 Avtopilot: sizning ruxsatingiz bilan ekrandagi tugmalarni bosish, matn yozish, aylantirish, skrenshot olish va ilovalarni boshqarish uchun ishlatiladi.</string>
 </resources>

@@ -4,6 +4,8 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -17,6 +19,8 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.AlarmClock;
@@ -481,6 +485,167 @@ public class MainActivity extends AppCompatActivity {
                     v.vibrate(dur);
                 }
             } catch (Exception ignored) {}
+        }
+
+        /* -------------------------------------------------------------
+           v3.0 AUTOPILOT (AccessibilityService) + Extra OS Controls
+           ------------------------------------------------------------- */
+        @JavascriptInterface
+        public boolean isAutopilotEnabled() {
+            return JarvisAccessibilityService.isConnected();
+        }
+
+        @JavascriptInterface
+        public String openAutopilotSettings() {
+            return openSystemPage("accessibility");
+        }
+
+        @JavascriptInterface
+        public String getScreenText() {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "{\"ok\":false,\"error\":\"Avtopilot ruxsati yoqilmagan\"}";
+            return svc.dumpVisibleTextJson(80);
+        }
+
+        @JavascriptInterface
+        public String clickOnScreen(String text) {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "ERR: Avtopilot ruxsatini yoqing (Maxsus imkoniyatlar).";
+            boolean ok = svc.clickByText(text);
+            return ok ? "OK: '" + text + "' bosildi." : "ERR: Ekranda '" + text + "' topilmadi.";
+        }
+
+        @JavascriptInterface
+        public String typeOnScreen(String text) {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "ERR: Avtopilot ruxsatini yoqing (Maxsus imkoniyatlar).";
+            boolean ok = svc.typeIntoFocused(text);
+            return ok ? "OK: Matn yozildi." : "ERR: Aktiv matn maydoni topilmadi.";
+        }
+
+        @JavascriptInterface
+        public String scrollScreen(String direction) {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "ERR: Avtopilot ruxsatini yoqing (Maxsus imkoniyatlar).";
+            boolean ok = svc.swipe(direction);
+            return ok ? "OK: Ekran aylantirildi (" + direction + ")." : "ERR: Aylantirib bo'lmadi.";
+        }
+
+        @JavascriptInterface
+        public String tapScreen(float x, float y) {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "ERR: Avtopilot ruxsatini yoqing.";
+            return svc.tap(x, y) ? "OK: Bosildi." : "ERR: Bosib bo'lmadi.";
+        }
+
+        @JavascriptInterface
+        public String globalAction(String name) {
+            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+            if (svc == null) return "ERR: Avtopilot ruxsatini yoqing (Maxsus imkoniyatlar).";
+            boolean ok = svc.doGlobal(name);
+            return ok ? "OK: Bajarildi (" + name + ")." : "ERR: Harakat qo'llab-quvvatlanmadi: " + name;
+        }
+
+        @JavascriptInterface
+        public String setClipboard(String text) {
+            try {
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null) return "ERR: Bufer topilmadi.";
+                cm.setPrimaryClip(ClipData.newPlainText("jarvis", text == null ? "" : text));
+                return "OK: Buferga nusxalandi.";
+            } catch (Exception e) {
+                return "ERR: " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String getClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                ClipData cd = cm.getPrimaryClip();
+                if (cd == null || cd.getItemCount() == 0) return "";
+                CharSequence t = cd.getItemAt(0).coerceToText(ctx);
+                return t == null ? "" : t.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public String sendSms(String phone, String body) {
+            try {
+                String clean = phone == null ? "" : phone.replaceAll("[^0-9+*#]", "");
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + clean));
+                i.putExtra("sms_body", body == null ? "" : body);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return "OK: SMS oynasi ochildi.";
+            } catch (Exception e) {
+                return "ERR: SMS ochilmadi — " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String openVideoCamera() {
+            try {
+                Intent i = new Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return "OK: Video kamera ochildi.";
+            } catch (Exception e) {
+                return "ERR: Video kamera ochilmadi — " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String openSocialProfile(String platform, String username) {
+            try {
+                String user = username == null ? "" : username.replace("@", "").trim();
+                String url = "telegram".equalsIgnoreCase(platform)
+                        ? "https://t.me/" + user
+                        : "https://www.instagram.com/" + user + "/";
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return "OK: Profil ochildi (" + platform + ": @" + user + ").";
+            } catch (Exception e) {
+                return "ERR: Profil ochilmadi — " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String runAutopilotSequence(String jsonSteps) {
+            try {
+                JSONArray arr = new JSONArray(jsonSteps);
+                Handler h = new Handler(Looper.getMainLooper());
+                long delay = 0;
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject step = arr.getJSONObject(i);
+                    String type = step.optString("type", "");
+                    String val = step.optString("value", "");
+                    long waitMs = Math.max(0, step.optLong("waitMs", 900));
+                    final long runAt = delay;
+                    h.postDelayed(() -> {
+                        try {
+                            switch (type) {
+                                case "open_app": launchApp(val); break;
+                                case "click": clickOnScreen(val); break;
+                                case "type": typeOnScreen(val); break;
+                                case "scroll": scrollScreen(val); break;
+                                case "global": globalAction(val); break;
+                                case "clipboard": setClipboard(val); break;
+                                case "torch_on": setTorch(true); break;
+                                case "torch_off": setTorch(false); break;
+                            }
+                        } catch (Exception ignored) {}
+                    }, runAt);
+                    delay += waitMs;
+                }
+                return "OK: " + arr.length() + " bosqichli avtopilot boshlandi.";
+            } catch (Exception e) {
+                return "ERR: Avtopilot xatosi — " + e.getMessage();
+            }
         }
     }
 }

@@ -264,6 +264,62 @@
       });
     }
 
+    // v3.0 Autopilot Control Deck
+    const apBadge = document.getElementById('autopilotStatusBadge');
+    const apEnableBtn = document.getElementById('btnEnableAutopilot');
+    const apGrid = document.getElementById('hudAutopilotGrid');
+    const hasNative = AI.hasNativeBridge && AI.hasNativeBridge();
+    const apOn = hasNative && typeof window.JarvisNative.isAutopilotEnabled === 'function' && window.JarvisNative.isAutopilotEnabled();
+    if (apBadge) {
+      apBadge.className = apOn ? 'badge-ok' : (hasNative ? 'badge-gold' : 'badge-cyan');
+      apBadge.textContent = apOn ? 'Avtopilot: FAOL ✅' : (hasNative ? "Ruxsat kutilmoqda" : 'APK da faollashadi');
+    }
+    if (apEnableBtn) {
+      apEnableBtn.hidden = Boolean(apOn);
+      apEnableBtn.onclick = () => {
+        if (hasNative && window.JarvisNative.openAutopilotSettings) {
+          window.JarvisNative.openAutopilotSettings();
+          C.showToast("Ro'yxatdan J.A.R.V.I.S. ni yoqing!", 'info', 4000);
+        } else {
+          C.showToast('Avtopilot faqat J.A.R.V.I.S. APK v3.0 da ishlaydi.', 'warn');
+        }
+      };
+    }
+    if (apGrid) {
+      const tiles = [
+        { icon: '📸', name: 'Instagram', desc: 'Ilovani ochish', cmd: 'Instagramni och' },
+        { icon: '🎬', name: 'CapCut', desc: 'Montaj ochish', cmd: 'CapCutni och' },
+        { icon: '✈️', name: 'Telegram', desc: 'Ilovani ochish', cmd: 'Telegramni och' },
+        { icon: '▶️', name: 'YouTube', desc: 'Ilovani ochish', cmd: 'YouTubeni och' },
+        { icon: '🎮', name: 'PUBG', desc: "O'yinni ochish", cmd: 'PUBGni och' },
+        { icon: '🔦', name: 'Fonar Yoq', desc: 'Chiroqni yoq', cmd: 'Fonarni yoq' },
+        { icon: '🌑', name: "Fonar O'ch", desc: "Chiroqni o'ch", cmd: "Fonarni o'chir" },
+        { icon: '🖼', name: 'Skrenshot', desc: 'Ekranni rasmga', cmd: 'Skrenshot ol' },
+        { icon: '🔋', name: 'Batareya', desc: 'Real % va RAM', cmd: 'Batareya qancha' },
+        { icon: '🔊', name: 'Ovoz +', desc: 'Balandroq', cmd: "Ovozni ko'tar" },
+        { icon: '🎥', name: 'Video Kam', desc: 'Syomka start', cmd: 'Video kamera' },
+        { icon: '🔔', name: 'Bildirishnoma', desc: 'Panelni och', cmd: 'Bildirishnomalarni och' }
+      ];
+      apGrid.innerHTML = tiles.map((t, i) => `
+        <button class="mode-chip" data-ap-idx="${i}" type="button">
+          <span class="mode-icon">${t.icon}</span>
+          <span>
+            <span class="mode-name">${C.escapeHtml(t.name)}</span>
+            <span class="mode-desc">${C.escapeHtml(t.desc)}</span>
+          </span>
+        </button>
+      `).join('');
+      apGrid.querySelectorAll('[data-ap-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tile = tiles[Number(btn.dataset.apIdx)];
+          if (!tile) return;
+          const reply = AI.tryNativeCommand(tile.cmd);
+          if (reply) C.showToast(reply.replace(/[*`]/g, ''), 'ok', 3200);
+          else processUserPrompt(tile.cmd, false);
+        });
+      });
+    }
+
     const tasksEl = document.getElementById('hudTasksList');
     if (tasksEl) {
       const top = openTasks.slice(0, 4);

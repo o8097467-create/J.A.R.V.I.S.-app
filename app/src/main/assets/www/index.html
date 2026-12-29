@@ -24,7 +24,7 @@
           <span class="mini-reactor"></span>
         </button>
         <div class="brand-text">
-          <div class="brand-title">J.A.R.V.I.S. <span class="ver-badge">v2.5</span></div>
+          <div class="brand-title">J.A.R.V.I.S. <span class="ver-badge">v3.0</span></div>
           <div class="brand-sub" id="topbarModeLabel">Standart HUD · Ozod AI OS</div>
         </div>
       </div>
@@ -117,6 +117,18 @@
           <div class="mode-strip" id="hudModeStrip"></div>
         </div>
 
+        <!-- v3.0 Autopilot & Native Phone Control Deck -->
+        <div class="card glass">
+          <div class="card-head">
+            <h2>⚡ Telefon &amp; Avtopilot Markazi</h2>
+            <div class="btn-row-tight">
+              <span class="badge-cyan" id="autopilotStatusBadge">Tekshirilmoqda...</span>
+              <button class="btn-xs gold" id="btnEnableAutopilot" type="button">Ruxsatni Yoqish</button>
+            </div>
+          </div>
+          <div class="mode-strip" id="hudAutopilotGrid"></div>
+        </div>
+
         <!-- Quick Command Bar -->
         <div class="card">
           <div class="card-head">
@@ -180,13 +192,15 @@
           <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
 
           <div class="chat-suggestions" id="chatSuggestions">
-            <button class="pill" type="button" data-suggest="Instagramni och">Instagramni och</button>
-            <button class="pill" type="button" data-suggest="CapCutni och">CapCutni och</button>
-            <button class="pill" type="button" data-suggest="Fonarni yoq">Fonarni yoq</button>
+            <button class="pill" type="button" data-suggest="Avtopilot ruxsatini yoq">Avtopilot ruxsati</button>
+            <button class="pill" type="button" data-suggest="Skrenshot ol">Skrenshot</button>
+            <button class="pill" type="button" data-suggest="Instagramni och">Instagram</button>
+            <button class="pill" type="button" data-suggest="CapCutni och">CapCut</button>
+            <button class="pill" type="button" data-suggest="Fonarni yoq">Fonar</button>
             <button class="pill" type="button" data-suggest="Batareya qancha">Batareya</button>
-            <button class="pill" type="button" data-suggest="Ertalabki brifing">Ertalabki brifing</button>
-            <button class="pill" type="button" data-suggest="Montaj rejimini yoq">Montaj rejimini yoq</button>
-            <button class="pill" type="button" data-suggest="Keyingi video uchun g'oya ber">Video g'oyasi</button>
+            <button class="pill" type="button" data-suggest="Ekranni o'qi">Ekranni o'qi</button>
+            <button class="pill" type="button" data-suggest="Pastga aylantir">Pastga sur</button>
+            <button class="pill" type="button" data-suggest="Ertalabki brifing">Brifing</button>
           </div>
 
           <form class="chat-composer" id="chatForm">
