@@ -352,6 +352,172 @@
   }
 
   /* -----------------------------------------------------------------
+     Real Android Native Command Engine (window.JarvisNative bridge)
+     ----------------------------------------------------------------- */
+  function hasNativeBridge() {
+    return typeof window.JarvisNative !== 'undefined' && window.JarvisNative && typeof window.JarvisNative.launchApp === 'function';
+  }
+
+  function tryNativeCommand(prompt) {
+    const raw = String(prompt || '').trim();
+    const low = raw.toLowerCase();
+
+    // 1. Flashlight / Torch
+    if (/fonar|chiroq|flashlight|torch/.test(low)) {
+      const turnOff = /o'chir|ochir|yop|off/.test(low);
+      if (!hasNativeBridge()) {
+        return "🔦 Fonar boshqaruvi faqat **J.A.R.V.I.S. APK v2.5+** ilovasida ishlaydi.";
+      }
+      const res = window.JarvisNative.setTorch(!turnOff);
+      window.JarvisNative.vibrate(40);
+      C.emitEvent('native', turnOff ? 'torch_off' : 'torch_on', res.startsWith('OK') ? 'ok' : 'warn', 0, res);
+      return res.startsWith('OK') ? `🔦 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 2. Battery / Device Status / RAM
+    if (/batareya|zaryad|quvvat|telefon holat|qurilma|ram qancha|xotira qancha/.test(low)) {
+      if (!hasNativeBridge()) {
+        return "🔋 Qurilma holatini o'qish faqat **J.A.R.V.I.S. APK v2.5+** ilovasida ishlaydi.";
+      }
+      const data = C.safeJsonParse(window.JarvisNative.getDeviceStatus(), null);
+      if (!data || !data.ok) return "⚠️ Qurilma holatini o'qib bo'lmadi.";
+      const ch = data.charging ? ' (⚡ zaryadlanmoqda)' : '';
+      return [
+        `📱 **Telefon Holati (Real Telemetriya):**`,
+        `- **Model:** ${data.model} (Android ${data.android})`,
+        `- **Batareya:** **${data.batteryPct}%**${ch}`,
+        `- **Bo'sh RAM:** **${data.ramAvailMb} MB** / ${data.ramTotalMb} MB`
+      ].join('\n');
+    }
+
+    // 3. Volume control
+    if (/ovoz|volume|tovush/.test(low) && /ko'tar|kotar|baland|oshir|pasaytir|kamaytir|tushir|o'chir|ochir|jim|mute|maks|max/.test(low)) {
+      if (!hasNativeBridge()) {
+        return "🔊 Ovozni boshqarish faqat **J.A.R.V.I.S. APK v2.5+** ilovasida ishlaydi.";
+      }
+      let mode = 'up';
+      if (/o'chir|ochir|jim|mute/.test(low)) mode = 'mute';
+      else if (/pasaytir|kamaytir|tushir/.test(low)) mode = 'down';
+      else if (/maks|max/.test(low)) mode = 'max';
+      const res = window.JarvisNative.adjustVolume(mode);
+      window.JarvisNative.vibrate(30);
+      C.emitEvent('native', `volume_${mode}`, res.startsWith('OK') ? 'ok' : 'warn', 0, res);
+      return res.startsWith('OK') ? `🔊 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 4. Alarm clock
+    const alarmMatch = raw.match(/(\d{1,2})[:.\s](\d{2}).*(?:budilnik|uyg'ot|alarm)/i)
+      || raw.match(/(?:budilnik|alarm)[^\d]*(\d{1,2})[:.\s](\d{2})/i);
+    if (alarmMatch) {
+      if (!hasNativeBridge()) {
+        return "⏰ Budilnik o'rnatish faqat **J.A.R.V.I.S. APK v2.5+** ilovasida ishlaydi.";
+      }
+      const h = Number(alarmMatch[1]);
+      const m = Number(alarmMatch[2]);
+      const res = window.JarvisNative.setAlarm(h, m, "J.A.R.V.I.S. budilnik");
+      C.emitEvent('native', 'set_alarm', res.startsWith('OK') ? 'ok' : 'warn', 0, `${h}:${m}`);
+      return res.startsWith('OK') ? `⏰ **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 5. Dial phone number
+    const dialMatch = raw.match(/(?:qo'ng'iroq|qongiroq|telefon qil|raqam ter|call)\s*[:\-]?\s*(\+?[0-9\s\-]{5,})/i);
+    if (dialMatch) {
+      const phone = dialMatch[1].trim();
+      if (!hasNativeBridge()) {
+        return `📞 Raqam terish uchun: \`tel:${phone.replace(/\s+/g, '')}\``;
+      }
+      const res = window.JarvisNative.dialNumber(phone);
+      C.emitEvent('native', 'dial', res.startsWith('OK') ? 'ok' : 'warn', 0, phone);
+      return res.startsWith('OK') ? `📞 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 6. Search Google / YouTube
+    const ytMatch = raw.match(/youtube(?:'?dan|dan|da)?\s+(.+?)\s*(?:qidir|top|ko'rsat)?$/i);
+    if (ytMatch && /qidir|top|ko'rsat/i.test(raw)) {
+      const q = ytMatch[1].trim();
+      if (hasNativeBridge()) {
+        window.JarvisNative.openSearch(q, 'youtube');
+        return `▶️ YouTube'da qidirildi: **${q}**`;
+      }
+      window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, '_blank', 'noopener');
+      return `▶️ YouTube qidiruvi ochildi: **${q}**`;
+    }
+    const gMatch = raw.match(/google(?:'?dan|dan|da)?\s+(.+?)\s*(?:qidir|top)?$/i);
+    if (gMatch && /qidir|top/i.test(raw)) {
+      const q = gMatch[1].trim();
+      if (hasNativeBridge()) {
+        window.JarvisNative.openSearch(q, 'google');
+        return `🔎 Google'da qidirildi: **${q}**`;
+      }
+      window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener');
+      return `🔎 Google qidiruvi ochildi: **${q}**`;
+    }
+
+    // 7. Share text directly to Instagram / Telegram / apps
+    const shareMatch = raw.match(/^(?:ulash|share)[:\-]?\s+(.+)/i);
+    if (shareMatch) {
+      const txt = shareMatch[1].trim();
+      if (hasNativeBridge()) {
+        window.JarvisNative.shareText(txt);
+        return `📤 Android ulashish oynasi ochildi (Instagram/Telegram'ga tashlashingiz mumkin).`;
+      }
+      return `Ulashish oynasi **J.A.R.V.I.S. APK v2.5+** da ishlaydi.`;
+    }
+
+    // 8. List installed apps
+    if (/ilovalar.*ro'yxat|o'rnatilgan ilova|ilovalarni ko'rsat/.test(low)) {
+      if (!hasNativeBridge()) return "Ilovalar ro'yxatini o'qish faqat APK v2.5+ da ishlaydi.";
+      const apps = C.safeJsonParse(window.JarvisNative.listApps(), []) || [];
+      if (!apps.length) return "Foydalanuvchi ilovalari topilmadi.";
+      return `📦 **Topilgan ilovalar (${apps.length} ta):**\n` + apps.slice(0, 20).map((a) => `- ${a.name}`).join('\n');
+    }
+
+    // 9. System settings pages
+    if (/(wifi|wi-fi|bluetooth|ekran|yorug|batareya|accessibility|maxsus imkoniyat|sozlama).*och/.test(low)) {
+      if (!hasNativeBridge()) return "⚙️ Tizim sozlamalarini ochish faqat APK v2.5+ da ishlaydi.";
+      const res = window.JarvisNative.openSystemPage(low);
+      C.emitEvent('native', 'open_settings', res.startsWith('OK') ? 'ok' : 'warn', 0, low.slice(0, 40));
+      return res.startsWith('OK') ? `⚙️ **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 10. Launch ANY app by name (Instagram, CapCut, YouTube, Telegram, PUBG, TikTok, Kamera, Galereya...)
+    const openMatch = low.match(/(instagram|insta|capcut|youtube|telegram|tiktok|pubg|kamera|camera|galereya|gallery|chrome|whatsapp|spotify|play market|play)(?:\w*)\s*(?:ni)?\s*(?:och|ishga tushir|kir)/i)
+      || raw.match(/^(?:och|open|ishga tushir)\s+(.+)/i);
+    if (openMatch && !/post.*qo'y|montaj.*qil|tahrir.*qil|boshqarib qil/.test(low)) {
+      const target = openMatch[1].trim();
+      if (!hasNativeBridge()) {
+        return `📲 **${target}** ilovasini ochish uchun **J.A.R.V.I.S. APK v2.5+** ni o'rnating.`;
+      }
+      const res = window.JarvisNative.launchApp(target);
+      window.JarvisNative.vibrate(35);
+      C.emitEvent('native', 'launch_app', res.startsWith('OK') ? 'ok' : 'warn', 0, target);
+      return res.startsWith('OK') ? `📲 **${res.replace('OK: ', '')}**` : `⚠️ ${res.replace('ERR: ', '')}`;
+    }
+
+    // 11. Honest cross-app autonomous request handler (e.g., Instagram + CapCut auto-post)
+    if (/(instagram|capcut|tiktok|telegram).*?(post|joyla|qo'y|qoy|montaj|o'zgartir|boshqar)|telefonimni boshqar/.test(low)) {
+      if (hasNativeBridge()) {
+        if (/instagram/.test(low)) window.JarvisNative.launchApp('instagram');
+      }
+      return [
+        `ℹ️ **Rostini aytganda, Ozod:**`,
+        `Android xavfsizlik qoidalari sababli men **Instagram yoki CapCut ichiga kirib**, tugmalarni o'zim bosib video tanlab, tahrirlab va avto-post joylay olmayman *(buning uchun maxsus AccessibilityService + server/API kerak)*.`,
+        `\n**Lekin hozirning o'zida bajara oladigan REAL buyruqlarim:**`,
+        `- \`Instagramni och\` / \`CapCutni och\` / \`Telegramni och\` / \`PUBGni och\``,
+        `- \`Fonarni yoq\` / \`Fonarni o'chir\``,
+        `- \`Batareya qancha\` (real %, RAM, model)`,
+        `- \`Ovozni ko'tar\` / \`pasaytir\` / \`o'chir\``,
+        `- \`07:30 ga budilnik qo'y\``,
+        `- \`YouTube'dan phonk edit qidir\``,
+        `- \`Ulash: mening caption matnim\``,
+        `\n💡 **Erkin AI muloqot uchun:** **Tizim → AI API** bo'limida **Google Gemini** (bepul kalit: \`aistudio.google.com\`) ulang!`
+      ].join('\n');
+    }
+
+    return null;
+  }
+
+  /* -----------------------------------------------------------------
      Smart Deterministic Uzbek Fallback Engine
      ----------------------------------------------------------------- */
   function runOfflineFallback(prompt) {
@@ -359,6 +525,10 @@
     const low = String(prompt || '').toLowerCase().trim();
     const openTasks = (s.tasks || []).filter((t) => !t.done);
     const sum = computeAnalyticsSummary();
+
+    // First check REAL native Android commands!
+    const nativeReply = tryNativeCommand(prompt);
+    if (nativeReply) return nativeReply;
 
     // Quick task creation
     const taskMatch = prompt.match(/^(?:vazifa qo'sh|vazifa qosh|task)[:\-]?\s+(.+)/i);
@@ -435,16 +605,17 @@
       ].join('\n');
     }
 
-    // General smart contextual response
-    const shortReply = s.mode === 'night' || C.isNightQuietNow();
-    if (shortReply) {
-      return `Qabul qilindi, **${s.settings.userName || 'Ozod'}**. "${prompt.slice(0, 60)}" oflayn rejimda qayd etildi.`;
-    }
+    // Helpful command guide (never a dead "qayd etildi" reply!)
     return [
-      `Qabul qilindi, **${s.settings.userName || 'Ozod'}** (Oflayn aqlli dvigatel):`,
-      `Siz **${C.getModeMeta(s.mode).name}**da *"${prompt.slice(0, 110)}"* deb so'radingiz.`,
-      `\nTezkor buyruq namunalari:\n- \`Montaj rejimini yoq\` / \`O'yin rejimiga o't\` / \`Dars rejimidan chiq\`\n- \`Vazifa qo'sh: ...\` yoki \`Qayd saqla: ...\`\n- \`Ertalabki brifing\` yoki \`Keyingi video uchun g'oya ber\`\n- \`15 daqiqa taymer\``,
-      `\n*Izoh: Tizim → Sozlamalar bo'limida OpenAI/Gemini API kaliti kiritilsa, erkin muloqot bulutli modelga ulanadi.*`
+      `🤖 Hozir **Oflayn dvigatel** ishlayapti (*erkin AI suhbat uchun **Tizim → AI API** da bepul Gemini kalit ulang*).`,
+      `\n**Hozir bajaradigan REAL buyruqlarim:**`,
+      `- \`Instagramni och\` / \`CapCutni och\` / \`YouTubeni och\` / \`PUBGni och\``,
+      `- \`Fonarni yoq\` / \`Fonarni o'chir\` / \`Ovozni ko'tar\``,
+      `- \`Batareya qancha\` / \`07:30 ga budilnik qo'y\``,
+      `- \`YouTube'dan edit qidir\` / \`Google'dan ... qidir\``,
+      `- \`Montaj rejimini yoq\` / \`O'yin rejimiga o't\``,
+      `- \`Vazifa qo'sh: ...\` / \`Qayd saqla: ...\` / \`15 daqiqa taymer\``,
+      `- \`Ertalabki brifing\` / \`Keyingi video uchun g'oya ber\``
     ].join('\n');
   }
 
@@ -456,6 +627,12 @@
     const s = C.getState();
     const provider = s.settings.provider || 'offline';
     const apiKey = (s.settings.apiKey || '').trim();
+
+    // Always run real Android native actions immediately if matched
+    const nativeHit = tryNativeCommand(userPrompt);
+    if (nativeHit) {
+      return { text: nativeHit, engine: hasNativeBridge() ? 'android-native' : 'offline', fallback: false };
+    }
 
     if (provider !== 'offline' && apiKey && navigator.onLine) {
       try {
@@ -572,6 +749,8 @@
     generateHooksLocal,
     detectModeCommand,
     matchMacroByText,
+    hasNativeBridge,
+    tryNativeCommand,
     generateReply,
     testApiConnection
   };
