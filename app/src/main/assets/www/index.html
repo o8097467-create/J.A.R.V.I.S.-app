@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="uz" data-mode="standard">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#00e5ff" />
+  <meta name="description" content="J.A.R.V.I.S. — Ozod uchun yaratilgan shaxsiy sun'iy intellekt operatsion tizimi." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="J.A.R.V.I.S." />
+  <title>J.A.R.V.I.S. — Ozod Personal AI OS</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="hud-bg-grid" aria-hidden="true"></div>
+  <div class="hud-vignette" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" role="banner">
+      <div class="brand">
+        <button class="brand-reactor-btn" id="btnBrandHome" type="button" aria-label="Asosiy HUD sahifasi">
+          <span class="mini-reactor"></span>
+        </button>
+        <div class="brand-text">
+          <div class="brand-title">J.A.R.V.I.S. <span class="ver-badge">v2.0</span></div>
+          <div class="brand-sub" id="topbarModeLabel">Standart HUD · Ozod AI OS</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="status-chip online" id="netStatusChip" title="Tarmoq holati">
+          <span class="dot"></span>
+          <span id="netStatusText">Onlayn</span>
+        </span>
+        <button class="icon-btn" id="btnQuietBadge" type="button" hidden title="Tungi sokin soatlar faol" aria-label="Tungi sokin rejim">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button class="icon-btn cmd-search-btn" id="btnOpenCmdPalette" type="button" title="Tezkor qidiruv (Ctrl+K)" aria-label="Buyruqlar palitrasini ochish">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="kbd-hint">Ctrl+K</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Sidebar / Mobile Bottom Nav -->
+    <nav class="nav-rail" aria-label="Asosiy bo'limlar">
+      <button class="nav-item active" data-view="hud" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+        <span>HUD</span>
+      </button>
+      <button class="nav-item" data-view="chat" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Suhbat</span>
+      </button>
+      <button class="nav-item" data-view="memory" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.04z"/></svg>
+        <span>Xotira</span>
+      </button>
+      <button class="nav-item" data-view="lab" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3h6M10 3v6.5L4.5 19A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2L14 9.5V3"/></svg>
+        <span>Vositalar</span>
+      </button>
+      <button class="nav-item" data-view="settings" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        <span>Tizim</span>
+      </button>
+    </nav>
+
+    <!-- Main Content Viewport -->
+    <main class="main-view" id="mainView" tabindex="-1">
+      <!-- Active Global Timer Banner -->
+      <div class="active-timer-bar" id="activeTimerBar" hidden>
+        <div class="timer-bar-info">
+          <span class="pulse-dot"></span>
+          <strong id="activeTimerLabel">Taymer</strong>
+          <span class="mono" id="activeTimerDisplay">00:00</span>
+        </div>
+        <div class="timer-bar-actions">
+          <button class="btn-xs" id="btnToggleTimer" type="button">Pauza</button>
+          <button class="btn-xs danger" id="btnStopTimer" type="button">To'xtatish</button>
+        </div>
+      </div>
+
+      <!-- 1. CORE HUD VIEW -->
+      <section class="view active" id="view-hud" aria-label="Asosiy HUD">
+        <div class="hud-hero card glass">
+          <div class="hud-hero-meta">
+            <div class="eyebrow" id="hudDateText">Yuklanmoqda...</div>
+            <div class="hud-clock mono" id="hudClockText">--:--:--</div>
+            <h1 class="hud-greeting" id="hudGreeting">Salom, Ozod. Tizim tayyor.</h1>
+            <p class="hud-subtitle" id="hudModeSummary">Standart HUD faol — barcha modullar sinxron holatda.</p>
+            <div class="hud-quick-pills" id="hudStatusPills"></div>
+          </div>
+
+          <div class="reactor-stage" aria-label="Arc Reactor">
+            <button class="arc-reactor" id="arcReactorBtn" type="button" title="Ovozli buyruqni boshlash">
+              <span class="ring ring-outer"></span>
+              <span class="ring ring-dashed"></span>
+              <span class="ring ring-mid"></span>
+              <span class="ring ring-inner"></span>
+              <span class="core">
+                <span class="core-label" id="reactorStateLabel">TAYYOR</span>
+              </span>
+            </button>
+            <div class="reactor-hint">Bosib ovozli buyruq bering</div>
+          </div>
+        </div>
+
+        <!-- Mode Quick Bar -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Rejimni Tez Almashtirish</h2>
+            <button class="btn-link" type="button" data-jump-lab="modes">Rejimlar Markazi →</button>
+          </div>
+          <div class="mode-strip" id="hudModeStrip"></div>
+        </div>
+
+        <!-- Quick Command Bar -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Tezkor Buyruq &amp; AI So'rov</h2>
+            <button class="btn-xs" type="button" id="btnHudOpenVault">Promptlar</button>
+          </div>
+          <form class="quick-cmd-form" id="hudQuickForm">
+            <input type="text" id="hudQuickInput" class="input" placeholder='Masalan: "Montaj rejimini yoq" yoki savol yozing...' autocomplete="off" />
+            <button type="button" class="btn-icon-accent" id="btnHudVoice" title="Ovozli kiritish" aria-label="Mikrofon">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+            </button>
+            <button type="submit" class="btn-primary">Yuborish</button>
+          </form>
+        </div>
+
+        <!-- Dashboard Grid -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Bugungi Vazifalar</h2>
+              <button class="btn-link" type="button" data-jump-view="memory" data-memory-tab="tasks">Hammasi →</button>
+            </div>
+            <div id="hudTasksList" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Tezkor Makroslar</h2>
+              <button class="btn-link" type="button" data-jump-lab="macros">Konstruktor →</button>
+            </div>
+            <div id="hudMacrosGrid" class="macro-mini-grid"></div>
+          </div>
+        </div>
+
+        <!-- Live Telemetry Strip -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Tizim Telemetriyasi (So'nggi Harakatlar)</h2>
+            <button class="btn-link" type="button" data-jump-view="settings">Diagnostika →</button>
+          </div>
+          <div id="hudTelemetryFeed" class="telemetry-mini"></div>
+        </div>
+      </section>
+
+      <!-- 2. CHAT VIEW -->
+      <section class="view" id="view-chat" aria-label="J.A.R.V.I.S. Suhbat">
+        <div class="chat-shell card">
+          <div class="chat-head">
+            <div>
+              <h2>J.A.R.V.I.S. Suhbat Markazi</h2>
+              <div class="muted-xs" id="chatEngineBadge">Oflayn aqlli dvigatel (O'zbek)</div>
+            </div>
+            <div class="chat-head-actions">
+              <button class="btn-xs" id="btnChatContextInfo" type="button" title="Faol xotira konteksti">Kontekst: <span id="chatContextCount">0</span></button>
+              <button class="btn-xs" id="btnChatTtsToggle" type="button" title="Avto-ovozli javob">TTS: <span id="chatTtsState">O'chiq</span></button>
+              <button class="btn-xs" id="btnChatVault" type="button">Prompt</button>
+              <button class="btn-xs danger" id="btnChatClear" type="button">Tozalash</button>
+            </div>
+          </div>
+
+          <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
+
+          <div class="chat-suggestions" id="chatSuggestions">
+            <button class="pill" type="button" data-suggest="Ertalabki brifing">Ertalabki brifing</button>
+            <button class="pill" type="button" data-suggest="Montaj rejimini yoq">Montaj rejimini yoq</button>
+            <button class="pill" type="button" data-suggest="Keyingi video uchun g'oya ber">Video g'oyasi</button>
+            <button class="pill" type="button" data-suggest="Tizim holatini ayt">Tizim holati</button>
+          </div>
+
+          <form class="chat-composer" id="chatForm">
+            <button type="button" class="btn-icon-accent" id="btnChatVoice" title="Ovozli xabar" aria-label="Ovozli xabar">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+            </button>
+            <textarea id="chatInput" class="input chat-textarea" rows="1" placeholder="Xabar yoki buyruq yozing... (Enter — yuborish)"></textarea>
+            <button type="submit" class="btn-primary" id="btnChatSend">Yuborish</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 3. MEMORY, TASKS, NOTES & PROMPT VAULT -->
+      <section class="view" id="view-memory" aria-label="Xotira va Bilimlar Bazasi">
+        <div class="subtab-bar" role="tablist" aria-label="Xotira bo'limlari">
+          <button class="subtab active" data-memory-tab="memories" type="button" role="tab">Xotira Inspektor</button>
+          <button class="subtab" data-memory-tab="tasks" type="button" role="tab">Vazifalar</button>
+          <button class="subtab" data-memory-tab="notes" type="button" role="tab">Qaydlar</button>
+          <button class="subtab" data-memory-tab="prompts" type="button" role="tab">Promptlar Ombori</button>
+        </div>
+
+        <!-- Memories Sub-view -->
+        <div class="subview active" id="mem-tab-memories">
+          <div class="card">
+            <div class="card-head">
+              <h2>Neyro-Xotira Kontekst Inspektori</h2>
+              <span class="badge-gold" id="activeContextBadge">0 faol</span>
+            </div>
+            <p class="muted-sm">Quyida belgilangan xotiralar AI javob berayotganda tizim kontekstiga avtomatik qo'shiladi.</p>
+            <form id="memoryForm" class="form-grid">
+              <input type="text" id="memTitle" class="input" placeholder="Sarlavha (masalan: Montaj uslubi)" required />
+              <select id="memCategory" class="input">
+                <option value="Shaxsiy">Shaxsiy</option>
+                <option value="Ijod">Ijod / ozod_editx</option>
+                <option value="O'qish">O'qish / BSB / CHSB</option>
+                <option value="Dasturlash">Dasturlash</option>
+                <option value="O'yin">O'yin</option>
+                <option value="Texnik">Texnik</option>
+              </select>
+              <select id="memImportance" class="input">
+                <option value="5">Muhimlik: ★★★★★ (5)</option>
+                <option value="4">Muhimlik: ★★★★ (4)</option>
+                <option value="3" selected>Muhimlik: ★★★ (3)</option>
+                <option value="2">Muhimlik: ★★ (2)</option>
+                <option value="1">Muhimlik: ★ (1)</option>
+              </select>
+              <input type="text" id="memTags" class="input" placeholder="Teglar (vergul bilan: edit, phonk, reels)" />
+              <textarea id="memContent" class="input span-full" rows="2" placeholder="Xotira tafsiloti..." required></textarea>
+              <label class="checkbox-row span-full">
+                <input type="checkbox" id="memUseInContext" checked />
+                <span>AI kontekstda ishlatish</span>
+              </label>
+              <div class="span-full row-end">
+                <button type="submit" class="btn-primary">Xotiraga Qo'shish</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <input type="search" id="memSearch" class="input" placeholder="Xotira, teg yoki mazmun bo'yicha qidirish..." />
+              <select id="memFilter" class="input compact">
+                <option value="ALL">Barcha holat</option>
+                <option value="ACTIVE">Faqat AI kontekstdagi</option>
+                <option value="INACTIVE">Kontekstdan o'chirilgan</option>
+              </select>
+            </div>
+            <div id="memoryList" class="stack-list"></div>
+          </div>
+        </div>
+
+        <!-- Tasks Sub-view -->
+        <div class="subview" id="mem-tab-tasks">
+          <div class="card">
+            <div class="card-head"><h2>Vazifalar Menejeri</h2></div>
+            <form id="taskForm" class="form-grid">
+              <input type="text" id="taskTitle" class="input span-2" placeholder="Yangi vazifa nomi..." required />
+              <select id="taskCategory" class="input">
+                <option value="Umumiy">Umumiy</option>
+                <option value="Montaj">Montaj</option>
+                <option value="Maktab/BSB">Maktab / BSB / CHSB</option>
+                <option value="Kod">Kod / Loyiha</option>
+                <option value="O'yin">O'yin</option>
+              </select>
+              <select id="taskPriority" class="input">
+                <option value="Yuqori">Yuqori</option>
+                <option value="O'rta" selected>O'rta</option>
+                <option value="Past">Past</option>
+              </select>
+              <input type="date" id="taskDue" class="input" />
+              <div class="row-end">
+                <button type="submit" class="btn-primary">Qo'shish</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="toolbar">
+              <div class="pill-group" id="taskFilterPills">
+                <button class="pill active" data-tfilter="ALL" type="button">Hammasi</button>
+                <button class="pill" data-tfilter="OPEN" type="button">Bajarilmagan</button>
+                <button class="pill" data-tfilter="DONE" type="button">Bajarilgan</button>
+                <button class="pill" data-tfilter="Maktab/BSB" type="button">BSB/CHSB</button>
+                <button class="pill" data-tfilter="Montaj" type="button">Montaj</button>
+              </div>
+            </div>
+            <div id="tasksList" class="stack-list"></div>
+          </div>
+        </div>
+
+        <!-- Notes Sub-view -->
+        <div class="subview" id="mem-tab-notes">
+          <div class="card">
+            <div class="card-head"><h2>Qaydlar &amp; G'oyalar</h2></div>
+            <form id="noteForm" class="form-grid">
+              <input type="text" id="noteTitle" class="input span-2" placeholder="Qayd sarlavhasi..." required />
+              <input type="text" id="noteTag" class="input" placeholder="Teg (masalan: g'oya)" />
+              <textarea id="noteContent" class="input span-full" rows="3" placeholder="Qayd matni..." required></textarea>
+              <div class="span-full row-end">
+                <button type="submit" class="btn-primary">Qaydni Saqlash</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="toolbar">
+              <input type="search" id="noteSearch" class="input" placeholder="Qaydlardan qidirish..." />
+            </div>
+            <div id="notesList" class="stack-list"></div>
+          </div>
+        </div>
+
+        <!-- Prompt Vault Sub-view -->
+        <div class="subview" id="mem-tab-prompts">
+          <div class="card">
+            <div class="card-head">
+              <h2>Prompt Engineering Ombori</h2>
+              <button class="btn-xs" id="btnAddCustomPrompt" type="button">+ Yangi shablon</button>
+            </div>
+            <p class="muted-sm">O'zgaruvchilar (<code>{{mavzu}}</code>, <code>{{davomiylik}}</code>) mavjud shablonni bosing — maxsus oyna orqali to'ldirib nusxalash yoki darhol J.A.R.V.I.S.ga yuborish mumkin.</p>
+            <div class="pill-group" id="promptCategoryPills"></div>
+            <div class="toolbar">
+              <input type="search" id="promptSearch" class="input" placeholder="Shablonlardan qidirish..." />
+            </div>
+            <div id="promptVaultGrid" class="prompt-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. LAB (VOSITALAR) VIEW -->
+      <section class="view" id="view-lab" aria-label="Vositalar Laboratoriyasi">
+        <div class="subtab-bar" role="tablist" aria-label="Vositalar bo'limlari">
+          <button class="subtab active" data-lab-tab="radar" type="button" role="tab">ozod_editx Radar</button>
+          <button class="subtab" data-lab-tab="modes" type="button" role="tab">Rejimlar Markazi</button>
+          <button class="subtab" data-lab-tab="macros" type="button" role="tab">Makros Konstruktori</button>
+        </div>
+
+        <!-- LAB 1: ozod_editx Radar -->
+        <div class="subview active" id="lab-tab-radar">
+          <div id="radarContainer"></div>
+        </div>
+
+        <!-- LAB 2: Dynamic Operating Modes -->
+        <div class="subview" id="lab-tab-modes">
+          <div id="modesContainer"></div>
+        </div>
+
+        <!-- LAB 3: Visual Macro Builder -->
+        <div class="subview" id="lab-tab-macros">
+          <div id="macrosContainer"></div>
+        </div>
+      </section>
+
+      <!-- 5. SETTINGS / DIAGNOSTICS / BACKUP -->
+      <section class="view" id="view-settings" aria-label="Tizim va Sozlamalar">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h2>AI API &amp; Ovoz Sozlamalari</h2></div>
+            <form id="settingsForm" class="form-stack">
+              <label class="field">
+                <span>AI Provayder</span>
+                <select id="setProvider" class="input">
+                  <option value="offline">Oflayn aqlli dvigatel (API kalitsiz)</option>
+                  <option value="openai">OpenAI-mos API (Chat Completions)</option>
+                  <option value="gemini">Google Gemini REST API</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API Endpoint (ixtiyoriy, OpenAI-mos)</span>
+                <input type="url" id="setEndpoint" class="input" placeholder="https://api.openai.com/v1/chat/completions" />
+              </label>
+              <label class="field">
+                <span>Model nomi</span>
+                <input type="text" id="setModel" class="input" placeholder="gpt-4o-mini yoki gemini-2.0-flash" />
+              </label>
+              <label class="field">
+                <span>API Kalit (faqat lokal saqlanadi)</span>
+                <input type="password" id="setApiKey" class="input" placeholder="sk-... yoki AIza..." autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>TTS Ovoz tanlash</span>
+                <select id="setVoice" class="input"></select>
+              </label>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>TTS Tezlik (<span id="setRateVal">1.0</span>x)</span>
+                  <input type="range" id="setRate" min="0.7" max="1.4" step="0.05" value="1.0" />
+                </label>
+                <label class="field">
+                  <span>Foydalanuvchi ismi</span>
+                  <input type="text" id="setUserName" class="input" placeholder="Ozod" />
+                </label>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="setAutoSpeak" />
+                <span>AI javoblarini avtomatik ovoz bilan o'qish</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="setNightQuiet" />
+                <span>Tungi sokin soatlar (23:00–07:00 qisqa javob)</span>
+              </label>
+              <div class="row-end">
+                <button type="button" class="btn-secondary" id="btnTestApi">API Aloqani Tekshirish</button>
+                <button type="submit" class="btn-primary">Saqlash</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Diagnostics Panel -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Tizim Diagnostikasi</h2>
+              <button class="btn-xs" id="btnRunDiagnostics" type="button">Qayta tekshirish</button>
+            </div>
+            <div id="diagnosticsPanel" class="stack-list"></div>
+          </div>
+        </div>
+
+        <!-- Backup Studio -->
+        <div class="card">
+          <div class="card-head">
+            <h2>To'liq OS Zaxira Studiyasi (v1 + v2 Arxiv)</h2>
+            <span class="badge-cyan" id="schemaVersionBadge">jarvis_state_v2</span>
+          </div>
+          <p class="muted-sm">Barcha suhbatlar, xotiralar, vazifalar, qaydlar, makros, rejimlar, analitika, promptlar va sozlamalarni bitta JSON faylga eksport qiling yoki oldingi arxivni tiklashdan oldin tarkibini ko'rib chiqing.</p>
+          <div class="btn-row">
+            <button class="btn-primary" id="btnExportSnapshot" type="button">To'liq JSON Eksport</button>
+            <label class="btn-secondary file-btn">
+              JSON Tiklash (Ko'rib chiqish)
+              <input type="file" id="inputImportSnapshot" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <div id="snapshotPreviewBox" class="preview-box" hidden></div>
+        </div>
+
+        <!-- Safe Reset Controls -->
+        <div class="card danger-card">
+          <div class="card-head"><h2>Xavfsiz Tozalash Nazorati</h2></div>
+          <div class="btn-row">
+            <button class="btn-secondary danger-outline" id="btnResetAnalytics" type="button">Faqat Analitikani Tozalash</button>
+            <button class="btn-secondary danger-outline" id="btnResetChat" type="button">Faqat Suhbatni Tozalash</button>
+            <button class="btn-danger" id="btnFactoryReset" type="button">Zavod Holatiga Qaytarish</button>
+          </div>
+        </div>
+
+        <!-- Event Bus Log Viewer -->
+        <div class="card">
+          <div class="card-head">
+            <h2>SystemEventBus Telemetriya Jurnali</h2>
+            <div class="btn-row-tight">
+              <button class="btn-xs" id="btnExportTelemetry" type="button">JSON</button>
+              <button class="btn-xs danger" id="btnClearTelemetry" type="button">Tozalash</button>
+            </div>
+          </div>
+          <div id="telemetryLogList" class="telemetry-table-wrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Global Command Palette Modal -->
+  <div class="modal-backdrop" id="cmdPaletteModal" hidden role="dialog" aria-modal="true" aria-label="Tezkor buyruqlar palitrasi">
+    <div class="modal-card cmd-modal">
+      <div class="cmd-input-wrap">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="cmdPaletteInput" class="cmd-input" placeholder="Buyruq, rejim, makros, xotira, vazifa, qayd yoki suhbat qidiring..." autocomplete="off" />
+        <button class="btn-xs" id="btnCloseCmdPalette" type="button">ESC</button>
+      </div>
+      <div id="cmdPaletteResults" class="cmd-results"></div>
+    </div>
+  </div>
+
+  <!-- Generic Dynamic Modal -->
+  <div class="modal-backdrop" id="dynamicModal" hidden role="dialog" aria-modal="true">
+    <div class="modal-card" id="dynamicModalCard">
+      <div class="modal-head">
+        <h3 id="dynamicModalTitle">Oyna</h3>
+        <button class="icon-btn" id="btnCloseDynamicModal" type="button" aria-label="Yopish">✕</button>
+      </div>
+      <div class="modal-body" id="dynamicModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div class="modal-backdrop" id="confirmModal" hidden role="dialog" aria-modal="true">
+    <div class="modal-card small-modal">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Tasdiqlash</h3>
+        <button class="icon-btn" id="btnCloseConfirm" type="button" aria-label="Yopish">✕</button>
+      </div>
+      <p id="confirmMessage" class="muted-sm"></p>
+      <div id="confirmTypedWrap" hidden class="field">
+        <span id="confirmTypedHint"></span>
+        <input type="text" id="confirmTypedInput" class="input" autocomplete="off" />
+      </div>
+      <div class="row-end">
+        <button class="btn-secondary" id="btnConfirmCancel" type="button">Bekor qilish</button>
+        <button class="btn-danger" id="btnConfirmOk" type="button">Tasdiqlash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Result Drawer -->
+  <aside class="drawer" id="aiDrawer" hidden aria-label="AI Natija Paneli">
+    <div class="drawer-head">
+      <h3 id="aiDrawerTitle">AI Natija</h3>
+      <button class="icon-btn" id="btnCloseAiDrawer" type="button" aria-label="Yopish">✕</button>
+    </div>
+    <div class="drawer-body" id="aiDrawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn-xs" id="btnAiDrawerCopy" type="button">Nusxalash</button>
+      <button class="btn-xs" id="btnAiDrawerSaveNote" type="button">Qaydlarga saqlash</button>
+    </div>
+  </aside>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Classic ordered scripts (works on both http:// and file://) -->
+  <script src="./js/core.js"></script>
+  <script src="./js/ai-engine.js"></script>
+  <script src="./js/suites.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

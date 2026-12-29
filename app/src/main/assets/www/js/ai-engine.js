@@ -1,0 +1,578 @@
+/* =====================================================================
+   J.A.R.V.I.S. v2 — AI, Voice, Content Strategist & Offline Fallback
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  const C = window.JarvisCore;
+
+  let activeRecognition = null;
+  let isListening = false;
+
+  /* -----------------------------------------------------------------
+     Context & Voice Utilities
+     ----------------------------------------------------------------- */
+  function getActiveMemories() {
+    const s = C.getState();
+    return (s.memories || [])
+      .filter((m) => m.useInContext !== false)
+      .sort((a, b) => (Number(b.importance) || 0) - (Number(a.importance) || 0));
+  }
+
+  function buildSystemPrompt() {
+    const s = C.getState();
+    const mode = C.getModeMeta(s.mode);
+    const activeMem = getActiveMemories().slice(0, 12);
+    const memLines = activeMem.map((m) => `- [${m.category} | ★${m.importance}] ${m.title}: ${m.content}`).join('\n');
+    const shortRule = s.mode === 'night' || C.isNightQuietNow()
+      ? 'Tungi sokin rejim faol: javoblarni imkon qadar qisqa (1-3 gap) ber.'
+      : '';
+    const modeRule = {
+      standard: 'Umumiy balanslangan shaxsiy yordamchi bo\'lib javob ber.',
+      edit: 'Video montaj, hook, beat-sync, SFX va ozod_editx o\'sishi bo\'yicha ekspert sifatida javob ber.',
+      gaming: 'Ixcham, tezkor va aniq o\'yin strategiyasi/sensitivlik maslahatchisi sifatida javob ber.',
+      study: 'Aniq texnik tushuntirish, misollar va BSB/CHSB ga qulay konspekt uslubida javob ber.',
+      night: 'Sokin, qisqa va ko\'zni charchatmaydigan javob ber.'
+    }[s.mode] || '';
+
+    return [
+      `Sen J.A.R.V.I.S. — ${s.settings.userName || 'Ozod'} uchun yaratilgan shaxsiy sun'iy intellekt operatsion tizimisan.`,
+      "Har doim o'zbek tilida (lotin alifbosida), aniq, amaliy va tabiiy ohangda javob ber.",
+      `Hozirgi rejim: ${mode.name}. ${modeRule}`,
+      shortRule,
+      memLines ? `\nFAOL XOTIRA KONTEKSTI:\n${memLines}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function getVoicesList() {
+    if (!('speechSynthesis' in window)) return [];
+    return window.speechSynthesis.getVoices() || [];
+  }
+
+  function findBestVoice(preferredUri) {
+    const voices = getVoicesList();
+    if (!voices.length) return null;
+    if (preferredUri) {
+      const exact = voices.find((v) => v.voiceURI === preferredUri);
+      if (exact) return exact;
+    }
+    // Prefer Uzbek -> Turkish/Russian (phonetically closer) -> default
+    return (
+      voices.find((v) => /^uz/i.test(v.lang)) ||
+      voices.find((v) => /uzbek/i.test(v.name)) ||
+      voices.find((v) => /^tr/i.test(v.lang)) ||
+      voices.find((v) => /^ru/i.test(v.lang)) ||
+      voices.find((v) => v.default) ||
+      voices[0]
+    );
+  }
+
+  function speakUz(text, options = {}) {
+    if (!('speechSynthesis' in window)) {
+      return { ok: false, reason: "Brauzerda TTS (SpeechSynthesis) qo'llab-quvvatlanmaydi." };
+    }
+    try {
+      const s = C.getState();
+      let clean = String(text || '')
+        .replace(/```[\s\S]*?```/g, ' kod bloki ')
+        .replace(/[*_`#>~]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!clean) return { ok: false, reason: "Bo'sh matn." };
+      if ((s.mode === 'night' || C.isNightQuietNow()) && !options.full && clean.length > 140) {
+        clean = clean.slice(0, 140).replace(/\s+\S*$/, '') + '.';
+      }
+
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      const voice = findBestVoice(s.settings.voiceUri);
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
+      } else {
+        utter.lang = 'uz-UZ';
+      }
+      utter.rate = Number(s.settings.ttsRate) || 1.0;
+      utter.pitch = s.mode === 'night' ? 0.92 : 1.0;
+      utter.onerror = (e) => C.emitEvent('tts', 'speak_error', 'err', 0, e.error || 'TTS xato');
+      window.speechSynthesis.speak(utter);
+      C.emitEvent('tts', 'speak', 'ok', 0, clean.slice(0, 70));
+      return { ok: true };
+    } catch (err) {
+      C.emitEvent('tts', 'speak_exception', 'err', 0, err.message || 'error');
+      return { ok: false, reason: err.message || 'TTS xatosi' };
+    }
+  }
+
+  function stopSpeaking() {
+    try {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch { /* ignore */ }
+  }
+
+  function startVoiceInput({ onResult, onStateChange }) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      C.showToast("Bu brauzerda ovozli tanish (SpeechRecognition) yo'q. Matn orqali yozing.", 'warn');
+      return false;
+    }
+    if (isListening && activeRecognition) {
+      try { activeRecognition.stop(); } catch { /* ignore */ }
+      return false;
+    }
+    try {
+      const rec = new SR();
+      activeRecognition = rec;
+      rec.lang = 'uz-UZ';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => {
+        isListening = true;
+        onStateChange?.(true);
+        C.emitEvent('voice', 'listen_start', 'ok', 0, 'uz-UZ');
+      };
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        C.emitEvent('voice', 'listen_result', 'ok', 0, transcript);
+        if (transcript.trim()) onResult?.(transcript.trim());
+      };
+      rec.onerror = (e) => {
+        isListening = false;
+        onStateChange?.(false);
+        C.emitEvent('voice', 'listen_error', 'warn', 0, e.error || 'unknown');
+        const msgMap = {
+          'not-allowed': "Mikrofon ruxsati berilmadi.",
+          'no-speech': "Ovoz eshitilmadi, qayta urinib ko'ring.",
+          network: "Ovozli tanish uchun internet kerak."
+        };
+        C.showToast(msgMap[e.error] || `Ovozli xatolik: ${e.error}`, 'warn');
+      };
+      rec.onend = () => {
+        isListening = false;
+        activeRecognition = null;
+        onStateChange?.(false);
+      };
+      rec.start();
+      return true;
+    } catch (err) {
+      isListening = false;
+      onStateChange?.(false);
+      C.showToast('Mikrofonni ishga tushirib bo\'lmadi.', 'err');
+      return false;
+    }
+  }
+
+  /* -----------------------------------------------------------------
+     Analytics Helpers (shared by Radar & Content Strategist)
+     ----------------------------------------------------------------- */
+  function computeAnalyticsSummary(entries) {
+    const list = Array.isArray(entries) ? entries : (C.getState().analytics || []);
+    if (!list.length) {
+      return {
+        totalAudience: 0,
+        avgEngagement: 0,
+        avgRetention: 0,
+        bestPlatform: '—',
+        topHook: 'Hali saqlanmagan',
+        streakDays: 0,
+        delta7Followers: 0,
+        delta30Followers: 0,
+        byPlatform: {}
+      };
+    }
+
+    const byPlatform = {};
+    list.forEach((e) => {
+      const p = e.platform || 'Instagram';
+      if (!byPlatform[p]) byPlatform[p] = [];
+      byPlatform[p].push(e);
+    });
+
+    let totalAudience = 0;
+    let bestPlatform = '—';
+    let bestScore = -1;
+
+    Object.keys(byPlatform).forEach((p) => {
+      const sorted = byPlatform[p].slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const latest = sorted[sorted.length - 1];
+      totalAudience += Number(latest.followers) || 0;
+      const avgViews = sorted.reduce((acc, x) => acc + (Number(x.views) || 0), 0) / sorted.length;
+      const avgEng = sorted.reduce((acc, x) => {
+        const v = Math.max(1, Number(x.views) || 0);
+        return acc + (((Number(x.likes) || 0) + (Number(x.shares) || 0) + (Number(x.comments) || 0)) / v) * 100;
+      }, 0) / sorted.length;
+      const score = avgViews * 0.4 + avgEng * 220;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPlatform = p;
+      }
+    });
+
+    const avgEngagement = list.reduce((acc, x) => {
+      const v = Math.max(1, Number(x.views) || 0);
+      return acc + (((Number(x.likes) || 0) + (Number(x.shares) || 0) + (Number(x.comments) || 0)) / v) * 100;
+    }, 0) / list.length;
+
+    const avgRetention = list.reduce((acc, x) => acc + (Number(x.retention) || 0), 0) / list.length;
+
+    const topEntry = list.slice().sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0))[0];
+
+    // Follower deltas per platform
+    const calcDelta = (days) => {
+      const cutoff = C.todayISO(-days);
+      let delta = 0;
+      Object.values(byPlatform).forEach((arr) => {
+        const sorted = arr.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        if (sorted.length < 2) return;
+        const latest = sorted[sorted.length - 1];
+        const prev = sorted.filter((x) => x.date <= cutoff).pop() || sorted[0];
+        delta += (Number(latest.followers) || 0) - (Number(prev.followers) || 0);
+      });
+      return delta;
+    };
+
+    // Consistency streak (distinct recent dates)
+    const uniqueDates = [...new Set(list.map((e) => e.date).filter(Boolean))].sort().reverse();
+    let streakDays = uniqueDates.length ? 1 : 0;
+    for (let i = 1; i < uniqueDates.length; i++) {
+      const d1 = new Date(uniqueDates[i - 1]);
+      const d2 = new Date(uniqueDates[i]);
+      const diff = Math.round((d1 - d2) / 86400000);
+      if (diff <= 7) streakDays++;
+      else break;
+    }
+
+    return {
+      totalAudience,
+      avgEngagement: Math.round(avgEngagement * 10) / 10,
+      avgRetention: Math.round(avgRetention),
+      bestPlatform,
+      topHook: topEntry?.topHook || 'Qayd etilmagan',
+      streakDays,
+      delta7Followers: calcDelta(7),
+      delta30Followers: calcDelta(30),
+      byPlatform
+    };
+  }
+
+  /* -----------------------------------------------------------------
+     AI Content Strategist: 3 Grounded Concepts ("Keyingi Video G'oyasi")
+     ----------------------------------------------------------------- */
+  function generateVideoConceptsLocal(topicHint = '') {
+    const sum = computeAnalyticsSummary();
+    const platform = sum.bestPlatform !== '—' ? sum.bestPlatform : 'Instagram';
+    const topic = topicHint.trim() || 'Dark/Neon Cinematic Edit';
+    const ret = sum.avgRetention || 65;
+
+    return [
+      {
+        title: `1. "${topic}" — Contrast Beat-Drop`,
+        platform,
+        hook: `0.0–1.5s: "${sum.topHook}" uslubini kuchaytiring — qora kadrdan keskin neon/gold flash bilan chiqish va ekranda 3 so'zli savol: "KUTMAGANMIDINGIZ?"`,
+        framing: `Yuqori kontrast (Shadows -15, Highlights +12), elektr cyan va oltin rang ajratish, 9:16 markaziy fokus.`,
+        pacing: `0–3s: tez zoom-in + riser | 3–10s: har 0.6s beat-sync kadr almashish + speed ramp | 10–25s: slow-mo asosiy kadr + glow outline | Outro: keskin stop + "@ozod_editx" minimal logo.`,
+        audio: `Aggressive Phonk yoki Dark Trap (130–145 BPM). SFX: low sub-drop (1.5s), metallic whoosh (har o'tishda), riser (0.0–1.4s).`,
+        caption: `Eng kuchli ${topic.toLowerCase()} kadrlaridan biri ⚡ O'rtacha ushlab turish maqsadi: ${Math.min(92, ret + 8)}%+. Fikringizni yozing!\n#ozod_editx #uzbekedit #reelsuz #phonkedit #montaj #shorts`
+      },
+      {
+        title: `2. Before / After Raw → Final (${platform} uchun)`,
+        platform,
+        hook: `0.0–1.5s: Vertikal chiziq ekran bo'ylab sirg'alib "ODDIY KADR → OZOD_EDITX" farqini birinchi soniyadayoq ko'rsatadi.`,
+        framing: `Chap tomon xira/desaturated raw kadr, o'ng tomon HDR dark-gold grade + sharpness. Ustiga kichik HUD timer qo'shing.`,
+        pacing: `0–3s: split-screen isbot | 3–10s: 3 ta tez layer (CC, Shake, SFX) qo'shilishi | 10–25s: to'liq tayyor natija beat bilan | Outro: "Preset kerakmi? Kommentga +"`,
+        audio: `Cinematic atmospheric intro → 3.0s da qattiq bass impact. SFX: UI click (layer qo'shilganda), camera shutter, bass boom.`,
+        caption: `Oddiy kadrdan kino darajadagi montajgacha — 3 ta qadamda! Qaysi bosqich ko'proq yoqdi?\n#videoedit #aftereffects #capcutuz #colorgrading #ozod_editx #creatoruz`
+      },
+      {
+        title: `3. Micro-Storytelling + Retensiya Loop`,
+        platform: platform === 'YouTube' ? 'YouTube' : 'Telegram',
+        hook: `0.0–1.5s: "90% montajchilar shu xatoni qiladi..." — qizil xato belgisi va darhol yechim kadriga kesish.`,
+        framing: `Qorong'i fon, o'tkir oq/cyan subtitlar (har bir so'z highlight), minimal 2D arrow/box grafikalar.`,
+        pacing: `0–3s: muammo hook | 3–10s: xato kadr namunasi (4s) + yechim (3s) | 10–25s: to'liq polished natija + seamless loop (oxiri boshiga ulanadi) | Outro: qayta ko'rishga undovchi kesish.`,
+        audio: `Minimal deep synth pulse + toza impact SFX. Gap/subtitr bo'lsa fon musiqasi -18dB.`,
+        caption: `Retention ${ret}% dan yuqori bo'lishi uchun eng oddiy, lekin ishlaydigan formula 🎯 Saqlab qo'ying!\n#montajsirlari #contentcreator #ozod_editx #edituz #reels #shortsuz`
+      }
+    ];
+  }
+
+  function generateHooksLocal(topic) {
+    const t = (topic || 'montaj').trim();
+    return [
+      `1. "Bu ${t} usulidan keyin eski videolaringizni o'chirib tashlaysiz."`,
+      `2. "90% odam ${t}da aynan mana shu 1 soniyani yo'qotadi!"`,
+      `3. "Xom kadr vs 20 daqiqalik ${t} — farqni oxirigacha ko'ring."`,
+      `4. "Faqat bitta SFX o'zgardi... ${t} darajasi 3x oshdi ⚡"`,
+      `5. "Agar ${t}ingiz kam ko'rilsa, birinchi 1.5 soniyani shunday qiling:"`
+    ];
+  }
+
+  /* -----------------------------------------------------------------
+     Mode Switching Intent & Macro Trigger Matcher
+     ----------------------------------------------------------------- */
+  function detectModeCommand(text) {
+    const low = String(text || '').toLowerCase();
+    if (/montaj rejim|edit mode|edit rejim/.test(low)) {
+      return /chiq|o'chir|yop/.test(low) ? 'standard' : 'edit';
+    }
+    if (/o'yin rejim|oyin rejim|gaming mode|pubg rejim/.test(low)) {
+      return /chiq|o'chir|yop/.test(low) ? 'standard' : 'gaming';
+    }
+    if (/dars rejim|kod rejim|study mode|dev mode/.test(low)) {
+      return /chiq|o'chir|yop/.test(low) ? 'standard' : 'study';
+    }
+    if (/tungi rejim|sokin rejim|night mode|stealth/.test(low)) {
+      return /chiq|o'chir|yop/.test(low) ? 'standard' : 'night';
+    }
+    if (/standart rejim|asosiy rejim|oddiy rejim/.test(low)) {
+      return 'standard';
+    }
+    return null;
+  }
+
+  function matchMacroByText(text) {
+    const low = String(text || '').toLowerCase().trim();
+    const macros = (C.getState().macros || []).filter((m) => m.enabled !== false);
+    for (const m of macros) {
+      const val = String(m.triggerValue || '').toLowerCase().trim();
+      if (!val) continue;
+      if (m.triggerType === 'phrase' && low === val) return m;
+      if (m.triggerType === 'phrase' && low.includes(val)) return m;
+      if (m.triggerType === 'contains_or') {
+        const kws = val.split(',').map((k) => k.trim()).filter(Boolean);
+        if (kws.some((k) => low.includes(k))) return m;
+      }
+      if (m.triggerType === 'contains_and') {
+        const kws = val.split(',').map((k) => k.trim()).filter(Boolean);
+        if (kws.length && kws.every((k) => low.includes(k))) return m;
+      }
+    }
+    return null;
+  }
+
+  /* -----------------------------------------------------------------
+     Smart Deterministic Uzbek Fallback Engine
+     ----------------------------------------------------------------- */
+  function runOfflineFallback(prompt) {
+    const s = C.getState();
+    const low = String(prompt || '').toLowerCase().trim();
+    const openTasks = (s.tasks || []).filter((t) => !t.done);
+    const sum = computeAnalyticsSummary();
+
+    // Quick task creation
+    const taskMatch = prompt.match(/^(?:vazifa qo'sh|vazifa qosh|task)[:\-]?\s+(.+)/i);
+    if (taskMatch) {
+      const title = taskMatch[1].trim();
+      s.tasks.unshift({
+        id: C.uid('tsk'),
+        title,
+        category: s.mode === 'edit' ? 'Montaj' : s.mode === 'study' ? 'Maktab/BSB' : 'Umumiy',
+        priority: "O'rta",
+        due: C.todayISO(0),
+        done: false,
+        createdAt: new Date().toISOString()
+      });
+      C.saveState();
+      C.emitEvent('ai', 'auto_create_task', 'ok', 0, title);
+      return `✅ Vazifa qo'shildi: **${title}**`;
+    }
+
+    // Quick note creation
+    const noteMatch = prompt.match(/^(?:qayd saqla|qayd qo'sh|note)[:\-]?\s+(.+)/i);
+    if (noteMatch) {
+      const body = noteMatch[1].trim();
+      s.notes.unshift({
+        id: C.uid('note'),
+        title: body.slice(0, 42),
+        tag: s.mode,
+        content: body,
+        createdAt: new Date().toISOString()
+      });
+      C.saveState();
+      C.emitEvent('ai', 'auto_create_note', 'ok', 0, body.slice(0, 60));
+      return `📝 Qaydlarga saqlandi: **${body.slice(0, 60)}**`;
+    }
+
+    // Video ideas
+    if (/g'oya|goya|video|reels|shorts|kontent/.test(low)) {
+      const concepts = generateVideoConceptsLocal();
+      return concepts.map((c) => `### ${c.title}\n- **Hook:** ${c.hook}\n- **Tuzilma:** ${c.pacing}\n- **SFX:** ${c.audio}\n- **Caption:** ${c.caption}`).join('\n\n');
+    }
+
+    // Briefing / status
+    if (/brifing|holat|status|statistika|analitika/.test(low)) {
+      const mode = C.getModeMeta(s.mode);
+      const topTaskText = openTasks.slice(0, 3).map((t) => `- [${t.priority}] ${t.title}`).join('\n') || '- Barcha vazifalar bajarilgan 🎉';
+      return [
+        `📊 **J.A.R.V.I.S. Tizim Brifingi (${s.settings.userName || 'Ozod'})**`,
+        `- **Faol rejim:** ${mode.name}`,
+        `- **Jami auditoriya:** ${C.formatNumber(sum.totalAudience)} (Eng yaxshi platforma: ${sum.bestPlatform})`,
+        `- **O'rtacha jalb qilish (ER):** ${sum.avgEngagement}% | **Retention:** ${sum.avgRetention}%`,
+        `- **Faol xotira konteksti:** ${getActiveMemories().length} ta element`,
+        `\n**Ochiq vazifalar (${openTasks.length} ta):**\n${topTaskText}`
+      ].join('\n');
+    }
+
+    // Greeting
+    if (/^(salom|assalomu|qalay|hayrli|xayrli)/.test(low)) {
+      const mode = C.getModeMeta(s.mode);
+      return `Salom, **${s.settings.userName || 'Ozod'}**! Hozir **${mode.name}** faol. Sizda **${openTasks.length}** ta ochiq vazifa va **${getActiveMemories().length}** ta faol xotira konteksti mavjud. Qanday buyruq berasiz?`;
+    }
+
+    // Time / date
+    if (/soat|vaqt|bugun|sana/.test(low)) {
+      return `🕒 Hozir soat **${new Date().toTimeString().slice(0, 5)}**, sana: **${C.formatDateUz(new Date().toISOString())}**.`;
+    }
+
+    // Coding / BSB help
+    if (/kod|python|html|css|js|javascript|sqlite|bsb|chsb/.test(low)) {
+      return [
+        `💻 **Texnik maslahat (${s.mode === 'study' ? 'Dars & Kod rejimi' : 'Oflayn dvigatel'}):**`,
+        `So'rovingiz bo'yicha to'liq API javobi uchun **Tizim → AI API** bo'limida kalit kiritishingiz mumkin.`,
+        `Hozircha **Vositalar → Rejimlar Markazi → Dars & Kod** bo'limidagi jonli HTML/CSS sinov oynasi va **Xotira → Promptlar Ombori**dagi **BSB/CHSB** hamda **Kod Debug** shablonlaridan foydalanishingiz mumkin.`,
+        `\`${prompt.slice(0, 80)}\` bo'yicha qadam: 1) maqsadni kichik funksiyalarga bo'ling, 2) kirish/chiqishni tekshiring, 3) natijani sinang.`
+      ].join('\n');
+    }
+
+    // General smart contextual response
+    const shortReply = s.mode === 'night' || C.isNightQuietNow();
+    if (shortReply) {
+      return `Qabul qilindi, **${s.settings.userName || 'Ozod'}**. "${prompt.slice(0, 60)}" oflayn rejimda qayd etildi.`;
+    }
+    return [
+      `Qabul qilindi, **${s.settings.userName || 'Ozod'}** (Oflayn aqlli dvigatel):`,
+      `Siz **${C.getModeMeta(s.mode).name}**da *"${prompt.slice(0, 110)}"* deb so'radingiz.`,
+      `\nTezkor buyruq namunalari:\n- \`Montaj rejimini yoq\` / \`O'yin rejimiga o't\` / \`Dars rejimidan chiq\`\n- \`Vazifa qo'sh: ...\` yoki \`Qayd saqla: ...\`\n- \`Ertalabki brifing\` yoki \`Keyingi video uchun g'oya ber\`\n- \`15 daqiqa taymer\``,
+      `\n*Izoh: Tizim → Sozlamalar bo'limida OpenAI/Gemini API kaliti kiritilsa, erkin muloqot bulutli modelga ulanadi.*`
+    ].join('\n');
+  }
+
+  /* -----------------------------------------------------------------
+     Main AI Entry Point (API with graceful fallback)
+     ----------------------------------------------------------------- */
+  async function generateReply(userPrompt, history = []) {
+    const start = performance.now();
+    const s = C.getState();
+    const provider = s.settings.provider || 'offline';
+    const apiKey = (s.settings.apiKey || '').trim();
+
+    if (provider !== 'offline' && apiKey && navigator.onLine) {
+      try {
+        const sysPrompt = buildSystemPrompt();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 16000);
+
+        let replyText = '';
+        if (provider === 'openai') {
+          const endpoint = (s.settings.endpoint || 'https://api.openai.com/v1/chat/completions').trim();
+          const messages = [
+            { role: 'system', content: sysPrompt },
+            ...history.slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') })),
+            { role: 'user', content: String(userPrompt) }
+          ];
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`
+            },
+            body: JSON.stringify({
+              model: (s.settings.model || 'gpt-4o-mini').trim(),
+              messages,
+              temperature: 0.7
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeout);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          replyText = data?.choices?.[0]?.message?.content?.trim() || '';
+        } else if (provider === 'gemini') {
+          const model = encodeURIComponent((s.settings.model || 'gemini-2.0-flash').trim());
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const contents = [
+            ...history.slice(-8).map((m) => ({
+              role: m.role === 'assistant' ? 'model' : 'user',
+              parts: [{ text: String(m.content || '') }]
+            })),
+            { role: 'user', parts: [{ text: String(userPrompt) }] }
+          ];
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysPrompt }] },
+              contents
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeout);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          replyText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        }
+
+        if (replyText) {
+          const ms = performance.now() - start;
+          C.emitEvent('ai', `reply_${provider}`, 'ok', ms, userPrompt.slice(0, 60));
+          return { text: replyText, engine: provider, fallback: false };
+        }
+        throw new Error("Bo'sh javob");
+      } catch (err) {
+        const ms = performance.now() - start;
+        C.emitEvent('ai', `api_fallback_${provider}`, 'warn', ms, err.message || 'error');
+        const local = runOfflineFallback(userPrompt);
+        return {
+          text: `${local}\n\n*(API ulanmadi: ${err.message || 'xatolik'}. Oflayn aqlli dvigatel ishlatildi.)*`,
+          engine: 'offline-fallback',
+          fallback: true
+        };
+      }
+    }
+
+    const text = runOfflineFallback(userPrompt);
+    const ms = performance.now() - start;
+    C.emitEvent('ai', 'reply_offline', 'ok', ms, userPrompt.slice(0, 60));
+    return { text, engine: 'offline', fallback: false };
+  }
+
+  async function testApiConnection() {
+    const s = C.getState();
+    const provider = s.settings.provider;
+    const apiKey = (s.settings.apiKey || '').trim();
+    if (provider === 'offline') {
+      return { ok: true, message: "Oflayn aqlli dvigatel faol va API kalitsiz ishlaydi." };
+    }
+    if (!apiKey) {
+      return { ok: false, message: "API kalit kiritilmagan." };
+    }
+    if (!navigator.onLine) {
+      return { ok: false, message: "Qurilma oflayn holatda." };
+    }
+    const start = performance.now();
+    const res = await generateReply("Faqat 'OK' deb javob ber.", []);
+    const ms = Math.round(performance.now() - start);
+    if (res.fallback) {
+      return { ok: false, message: `API sinovi muvaffaqiyatsiz (${ms}ms). Oflayn zaxira ishga tushdi.` };
+    }
+    return { ok: true, message: `${provider.toUpperCase()} ulanishi muvaffaqiyatli! (${ms}ms)` };
+  }
+
+  window.JarvisAI = {
+    getActiveMemories,
+    buildSystemPrompt,
+    getVoicesList,
+    findBestVoice,
+    speakUz,
+    stopSpeaking,
+    startVoiceInput,
+    computeAnalyticsSummary,
+    generateVideoConceptsLocal,
+    generateHooksLocal,
+    detectModeCommand,
+    matchMacroByText,
+    generateReply,
+    testApiConnection
+  };
+})();
